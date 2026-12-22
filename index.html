@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Love Heart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000 }
+    canvas { display: block; width: 100%; height: 100% }
+  </style>
+</head>
+<body>
+  <canvas id="heart" aria-label="Animated heart made of multilingual love messages"></canvas>
+  <script>
+'use strict';
+const canvas = document.getElementById('heart'), ctx = canvas.getContext('2d');
+const PHRASES = ["I love you", "Seni seviyorum", "Te amo", "Je t'aime", "Ich liebe dich", "Ti amo", "Eu te amo", "Я тебя люблю", "사랑해", "愛してる", "我爱你", "मैं तुमसे प्यार करता हूँ", "Σ' αγαπώ", "Ik hou van jou", "Jag älskar dig", "Kocham cię", "ฉันรักเธอ", "Anh yêu em", "Aku cinta kamu", "Я тебе кохаю"];
+const SC = 21, OY = 20, DURATION = 10000, ANIM = 900, VINE = 5000, WAVE_AT = 15900, WAVE = 2500, NAME_AT = WAVE_AT + WAVE + 1200, STEPS = 360;
+let seed = 11;
+const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296, pick = a => a[Math.floor(rand() * a.length)];
+const clamp = x => Math.max(0, Math.min(1, x));
+function heart(t) { return [16 * Math.sin(t) ** 3 * SC, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * SC + OY] }
+const poly = Array.from({ length: 720 }, (_, i) => heart(2 * Math.PI * i / 720));
+const ys = poly.map(p => p[1]), ymax = Math.max(...ys), ymin = Math.min(...ys), cy = (ymax + ymin) / 2;
+function spans(y) { const xs = []; poly.forEach(([x1, y1], i) => { const [x2, y2] = poly[(i + 1) % poly.length]; if ((y1 <= y && y < y2) || (y2 <= y && y < y1)) xs.push(x1 + (y - y1) * (x2 - x1) / (y2 - y1)) }); xs.sort((a, b) => a - b); const out = []; for (let i = 0; i + 1 < xs.length; i += 2)out.push([xs[i], xs[i + 1]]); return out }
+let W, H, scale, order = [], start = 0;
+function build() {
+  seed = 11; const placed = []; let k = 0;
+  for (let y = ymax - 9; y > ymin + 9; y -= 18) {
+    for (const a of spans(y + 9)) for (const b of spans(y - 9)) {
+      const lo = Math.max(a[0], b[0]) + 3, hi = Math.min(a[1], b[1]) - 3;
+      if (hi - lo < 14) continue;
+      let cur = lo + rand() * 6, line = [];
+      for (;;) {
+        let fit;
+        for (let n = 0; n < 10 && !fit; n++) {
+          const text = PHRASES[(k++ * 7) % PHRASES.length], size = pick([12, 13, 14, 16]);
+          ctx.font = `bold ${size}px Arial,sans-serif`;
+          const w = ctx.measureText(text).width;
+          if (cur + w <= hi) fit = { text, size, w };
+        }
+        if (!fit) break;
+        line.push({ x: cur + fit.w / 2, ...fit }); cur += fit.w + 7;
+      }
+      if (!line.length) continue;
+      const last = line[line.length - 1], left = hi - last.x - last.w / 2;
+      line.forEach((p, i) => { p.x = line.length > 1 ? p.x + left * i / (line.length - 1) : (lo + hi) / 2; p.y = -y; p.edge = i === 0 || i === line.length - 1; placed.push(p) });
+    }
+  }
+  for (const p of placed) { const rad = Math.min(1, Math.hypot(p.x / (16 * SC), (-p.y - cy) / (14.5 * SC))); p.color = `rgb(${Math.round(160 + 80 * rad + rand() * 15)},${p.edge ? 30 : 8},${Math.round(25 + rand() * 20)})`; p.rank = -rad - (p.edge ? 1 : 0) + rand() * .08; p.rot = (rand() - .5) * .8; p.dx = rand() * 20 - 10 }
+  const far = Math.max(...placed.map(p => Math.hypot(p.x, p.y + cy)));
+  for (const p of placed) p.d = Math.hypot(p.x, p.y + cy) / far;
+  order = placed.sort((a, b) => a.rank - b.rank);
+}
+function resize() { W = innerWidth; H = innerHeight; const d = Math.min(devicePixelRatio || 1, 2); canvas.width = W * d; canvas.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); scale = Math.min(W / (32 * SC * 1.14), H / ((ymax - ymin) * 1.14)) * .9 }
+function point(side, i) { const u = i / STEPS, [x, y] = heart(Math.PI + side * Math.PI * u), k = 1.06 + .012 * Math.sin(u * Math.PI * 22); return [x * k, (cy - y) * k - cy] }
+const vines = [-1, 1].map(s => Array.from({ length: STEPS + 1 }, (_, i) => point(s, i)));
+function at(x, y, a, s, draw) { if (s <= 0) return; ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s); draw(); ctx.restore() }
+function leaf() { ctx.fillStyle = '#4f9d5b'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(7, -7, 16, 0); ctx.quadraticCurveTo(7, 7, 0, 0); ctx.fill() }
+function blossom() { ctx.shadowColor = '#a66bff'; ctx.shadowBlur = 8 * scale; ctx.fillStyle = '#b48cff'; for (let n = 0; n < 5; n++) { ctx.rotate(Math.PI * 2 / 5); ctx.beginPath(); ctx.ellipse(0, -4.5, 3, 4.5, 0, 0, Math.PI * 2); ctx.fill() } ctx.shadowBlur = 0; ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill() }
+function drawVine(g, now) {
+  if (g <= 0) return;
+  const end = Math.floor(g * STEPS);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const v of vines) {
+    ctx.strokeStyle = '#3f8a4c'; ctx.lineWidth = 2.2; ctx.shadowColor = '#2f7a3d'; ctx.shadowBlur = 6 * scale;
+    ctx.beginPath(); ctx.moveTo(...v[0]); for (let i = 1; i <= end; i++)ctx.lineTo(...v[i]); ctx.stroke(); ctx.shadowBlur = 0;
+    for (let i = 8; i <= end; i += 13) { const [x, y] = v[i], [a, b] = v[i - 1]; at(x, y, Math.atan2(y - b, x - a) + (i % 2 ? .9 : -.9), clamp((g * STEPS - i) / 30), leaf) }
+    for (let i = 20; i <= end; i += 34) { const [x, y] = v[i]; at(x, y, i + Math.sin(now / 1800 + i) * .12, clamp((g * STEPS - i) / 45) * (i % 3 ? 1 : .75), blossom) }
+  }
+}
+function drawName(u) {
+  if (!u) return;
+  const e = u * u * (3 - 2 * u), msg = 'I love you Kotha';
+  ctx.save(); ctx.translate(0, -cy - .12 * (ymax - ymin));
+  ctx.font = 'italic bold 50px Great Vibes,serif';
+  const size = 50 * 430 / ctx.measureText(msg).width;
+  ctx.font = `italic bold ${size}px Great Vibes,serif`;
+  ctx.scale(.9 + .1 * e, .9 + .1 * e); ctx.globalAlpha = e;
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+  const gradient = ctx.createLinearGradient(0, -30, 0, 30); gradient.addColorStop(0, '#d9b3ff'); gradient.addColorStop(.5, '#a855f7'); gradient.addColorStop(1, '#6d28d9');
+  ctx.fillStyle = gradient; ctx.fillText(msg, 0, 0); ctx.restore();
+}
+function frame(now) {
+  if (!start) start = now;
+  const t = now - start;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.save();
+  const front = clamp((t - WAVE_AT) / WAVE) * 1.4 - .2, glow = d => t > WAVE_AT && t < WAVE_AT + WAVE ? clamp(1 - Math.abs(d - front) / .18) : 0;
+  ctx.translate(W / 2, H / 2); ctx.scale(scale, scale); ctx.translate(0, cy); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  order.forEach((p, i) => {
+    const u = clamp((t - i * DURATION / order.length) / 900);
+    if (!u) return;
+    const e = 1 - (1 - u) ** 3, gone = clamp((front - p.d) / .15);
+    if (gone === 1) return;
+    at(p.x * (1 + .06 * gone) + p.dx * (1 - e), p.y - 30 * (1 - e) + (p.y + cy) * .06 * gone, p.rot * (1 - e), 1, () => {
+      ctx.globalAlpha = e * (1 - gone); ctx.font = `bold ${p.size}px Arial,sans-serif`; ctx.shadowColor = '#ff1030'; ctx.shadowBlur = 7 * scale; ctx.fillStyle = p.color; ctx.fillText(p.text, 0, 0);
+      const g = glow(p.d);
+      if (g) { ctx.globalAlpha = g; ctx.shadowColor = '#ff6f91'; ctx.shadowBlur = 18 * scale; ctx.fillStyle = '#ffd9e2'; ctx.fillText(p.text, 0, 0) }
+    });
+  });
+  const vineGrowthStart = DURATION + ANIM, vineRetreatStart = NAME_AT + 2000;
+  const vineLength = t <= vineRetreatStart ? clamp((t - vineGrowthStart) / VINE) : clamp(1 - (t - vineRetreatStart) / VINE);
+  drawVine(vineLength, now);
+  const shine = glow(1);
+  if (shine) { ctx.save(); ctx.globalAlpha = shine * .7; ctx.strokeStyle = '#baffc4'; ctx.lineWidth = 2.5; ctx.shadowColor = '#7dff95'; ctx.shadowBlur = 16 * scale; for (const v of vines) { ctx.beginPath(); v.forEach(q => ctx.lineTo(...q)); ctx.stroke() } ctx.restore() }
+  drawName(clamp((t - NAME_AT) / 900)); ctx.restore(); requestAnimationFrame(frame);
+}
+addEventListener('resize', resize); canvas.addEventListener('click', () => start = 0);
+resize(); build(); requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
